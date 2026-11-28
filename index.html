@@ -6,3 +6,51 @@ $('voice').onclick=()=>{if(!(window.SpeechRecognition||window.webkitSpeechRecogn
 $('endpoint').value=localStorage.getItem('crendpoint')||'';$('setEndpoint').onclick=()=>{try{let u=new URL($('endpoint').value);if(u.protocol!=='https:')throw Error();localStorage.setItem('crendpoint',u.href);alert('Conexión guardada')}catch{alert('Introduce una dirección HTTPS válida')}};
 $('analyze').onclick=async()=>{if(listening){alert('Finaliza el dictado primero');return}let transcript=$('dictado').value.trim(),endpoint=localStorage.getItem('crendpoint');if(!transcript){alert('Dicta el trabajo primero');return}if(!endpoint){$('status').textContent='IA aún no conectada. Configura el servidor seguro o utiliza la opción ChatGPT / Gemini.';return}let b=$('analyze');b.disabled=true;$('status').textContent='Interpretando…';try{let res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({transcript,services:Object.keys(catalog)})});if(!res.ok)throw Error('HTTP '+res.status);let d=await res.json();for(let k of ['cliente','direccion','medidas','descripcion','condiciones'])if(typeof d[k]==='string'&&d[k].trim())$(k).value=d[k];if(typeof d.precio==='number'&&Number.isFinite(d.precio)&&d.precio>=0)$('precio').value=d.precio;if(['sin','mas','incluido'].includes(d.igv))$('igv').value=d.igv;if(Object.keys(catalog).includes(d.servicio)){$('servicio').value=d.servicio;questions()}if(Array.isArray(d.equipos))document.querySelectorAll('#equipos input').forEach(c=>c.checked=d.equipos.includes(c.value));total();$('follow').replaceChildren();let missing=Array.isArray(d.faltantes)?d.faltantes.filter(x=>typeof x==='string'):[];if(!$('cliente').value)missing.push('Nombre del cliente');if(!$('precio').value)missing.push('Precio');if(missing.length){let l=document.createElement('p');l.textContent='Falta confirmar: '+[...new Set(missing)].join('; ')+'. Añade las respuestas al dictado y vuelve a interpretar.';$('follow').append(l)}$('status').textContent='Revisa los datos interpretados antes de guardar.'}catch(e){$('status').textContent='No se pudo conectar con la IA. '+e.message}finally{b.disabled=false}};
 </script></html>
+<script>
+(() => {
+  const server = 'https://cr-multiservicios-ia.jhoelyoutuberaezraez.workers.dev/';
+  const field = document.createElement('input');
+  field.type = 'password';
+  field.id = 'appToken';
+  field.placeholder = 'Contraseña APP_TOKEN';
+  field.autocomplete = 'off';
+  field.value = localStorage.getItem('crAppToken') || '';
+
+  const label = document.createElement('label');
+  label.textContent = 'Contraseña del servidor';
+  label.htmlFor = 'appToken';
+
+  $('setEndpoint').before(label, field);
+  $('endpoint').value = server;
+  $('endpoint').readOnly = true;
+
+  $('setEndpoint').onclick = () => {
+    if (!field.value.trim()) {
+      alert('Introduce tu contraseña APP_TOKEN');
+      return;
+    }
+    localStorage.setItem('crendpoint', server);
+    localStorage.setItem('crAppToken', field.value.trim());
+    alert('Conexión guardada');
+  };
+
+  const originalFetch = window.fetch.bind(window);
+
+  window.fetch = async (url, options) => {
+    if (String(url) === server && options?.method === 'POST') {
+      const token = localStorage.getItem('crAppToken');
+      if (!token) {
+        throw new Error('Configura primero tu contraseña APP_TOKEN');
+      }
+      const body = JSON.parse(options.body);
+      body.token = token;
+      return originalFetch(url, {
+        ...options,
+        redirect: 'error',
+        body: JSON.stringify(body)
+      });
+    }
+    return originalFetch(url, options);
+  };
+})();
+</script>
